@@ -2,12 +2,13 @@ import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomBytes, webcrypto } from "node:crypto"
 import { once } from "node:events"
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer as createHttpServer } from "node:http"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { after, before, beforeEach, test } from "node:test"
+import fc from "fast-check"
 import { getPlatformProxy } from "wrangler"
 
 const root = resolve(import.meta.dirname, "..")
@@ -874,4 +875,356 @@ test("resumes interrupted downloads without mixing files or replaying downloaded
       await new Promise((resolveClose) => fixture.close(resolveClose))
     }
   }
+})
+
+let propertyAddress = 0
+
+function fromNewAddress(url, options = {}) {
+  propertyAddress += 1
+  const headers = new Headers(options.headers)
+  headers.set("cf-connecting-ip", `2001:db8::${propertyAddress.toString(16)}`)
+  return fetch(url, { ...options, headers })
+}
+
+function keepAsync(args, { home, cwd = home, keepUrl = origin, input } = {}) {
+  return new Promise((resolveRun) => {
+    const child = spawn(cliPath, args, {
+      cwd,
+      timeout: 60_000,
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), KEEP_URL: keepUrl },
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", (data) => (stdout += data))
+    child.stderr.on("data", (data) => (stderr += data))
+    child.on("close", (status) => resolveRun({ status, stdout, stderr }))
+    child.stdin.end(input)
+  })
+}
+
+function freshHome() {
+  return mkdtempSync(join(work, "property-"))
+}
+
+async function share(body, filename = "property.bin", headers = {}) {
+  const response = await fromNewAddress(`${origin}/${encodeURIComponent(filename)}`, { method: "PUT", body, headers })
+  assert.equal(response.status, 201, await response.clone().text())
+  return { link: (await response.text()).trim(), token: response.headers.get("x-delete-token") }
+}
+
+const awkwardNamePieces = fc.oneof(
+  fc.string({ unit: "binary", minLength: 1, maxLength: 6 }),
+  fc.constantFrom(" ", "'", '"', "\\", ";", "%", "%2F", "*", "(", ")", "#", "?", "&", "+", "=", "~", ".", "..", "-", "\t", "é", "日本", "🗂", "\u202e"),
+)
+
+const awkwardName = fc
+  .array(awkwardNamePieces, { minLength: 1, maxLength: 6 })
+  .map((pieces) => pieces.join(""))
+  .filter((name) => name === name.toWellFormed() && !/[/\0]/.test(name) && name !== "." && name !== ".." && Buffer.byteLength(name) <= 200)
+
+function dispositionName(header) {
+  const encoded = header.match(/filename\*=UTF-8''([^;]*)$/)
+  assert.ok(encoded, header)
+  return decodeURIComponent(encoded[1])
+}
+
+test("property: downloads carry the shared name, a safe disposition and the shared type", async () => {
+  const suppliedTypes = fc.constantFrom(undefined, "application/octet-stream", "text/plain; charset=utf-8", "text/html", "image/png", "application/x-custom")
+  await fc.assert(
+    fc.asyncProperty(awkwardName, suppliedTypes, fc.uint8Array({ maxLength: 64 }), async (filename, supplied, body) => {
+      const headers = supplied ? { "content-type": supplied } : {}
+      const { link } = await share(body, filename, headers)
+      const response = await fromNewAddress(`${link}/raw`)
+      assert.equal(response.status, 200)
+      assert.deepEqual(new Uint8Array(await response.arrayBuffer()), body)
+      const disposition = response.headers.get("content-disposition")
+      assert.match(disposition, /^attachment; filename="[\x20-\x7e]*"; filename\*=UTF-8''/)
+      assert.doesNotMatch(disposition.match(/^attachment; filename="(.*)"; filename\*/)[1], /["\\]/)
+      assert.equal(dispositionName(disposition), filename)
+      assert.equal(response.headers.get("x-content-type-options"), "nosniff")
+      assert.equal(response.headers.get("x-robots-tag"), "noindex")
+      if (supplied && supplied !== "application/octet-stream") {
+        assert.equal(response.headers.get("content-type"), supplied)
+      }
+      const page = await fromNewAddress(link, { headers: { accept: "text/html" } })
+      assert.equal(page.headers.get("cache-control"), "no-transform")
+      const html = await page.text()
+      const escaped = filename.replace(/[&<>"']/g, (character) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#39" }[character]};`)
+      assert.ok(html.includes(`<h1>${escaped}</h1>`), escaped)
+    }),
+    { numRuns: 25 },
+  )
+})
+
+test("property: expiry values set the matching deadline or are refused", async () => {
+  const units = { m: 60_000, h: 3_600_000, d: 86_400_000 }
+  const valid = fc.tuple(fc.integer({ min: 1, max: 999_999 }), fc.constantFrom("m", "h", "d")).map(([amount, unit]) => `${amount}${unit}`)
+  const anything = fc.string({ unit: fc.integer({ min: 0x21, max: 0x7e }).map((code) => String.fromCharCode(code)), minLength: 1, maxLength: 9 })
+  await fc.assert(
+    fc.asyncProperty(fc.oneof(valid, anything, fc.constant("once")), async (expires) => {
+      const sent = Date.now()
+      const response = await fromNewAddress(`${origin}/expiring.txt`, { method: "PUT", body: "soon gone", headers: { "x-expires": expires } })
+      await response.arrayBuffer()
+      const parsed = expires.match(/^([1-9]\d{0,5})([mhd])$/)
+      if (expires === "once") {
+        assert.equal(response.status, 201)
+        assert.equal(response.headers.get("x-expires-at"), null)
+        return
+      }
+      if (!parsed) {
+        assert.equal(response.status, 400, expires)
+        return
+      }
+      assert.equal(response.status, 201)
+      const deadline = Date.parse(response.headers.get("x-expires-at"))
+      const expected = sent + Number(parsed[1]) * units[parsed[2]]
+      assert.ok(Math.abs(deadline - expected) < 10_000, `${expires}: ${response.headers.get("x-expires-at")}`)
+    }),
+    { numRuns: 60 },
+  )
+})
+
+test("property: byte ranges return exactly the requested bytes", async () => {
+  const request = fc.uint8Array({ minLength: 1, maxLength: 300 }).chain((body) =>
+    fc.tuple(
+      fc.constant(body),
+      fc.oneof(
+        fc.tuple(fc.nat(body.length - 1), fc.nat(400)).map(([start, extra]) => ({ header: `bytes=${start}-${start + extra}`, start, end: Math.min(start + extra, body.length - 1) })),
+        fc.nat(body.length - 1).map((start) => ({ header: `bytes=${start}-`, start, end: body.length - 1 })),
+        fc.integer({ min: 1, max: 400 }).map((suffix) => ({ header: `bytes=-${suffix}`, start: Math.max(body.length - suffix, 0), end: body.length - 1 })),
+      ),
+    ),
+  )
+  await fc.assert(
+    fc.asyncProperty(request, async ([body, range]) => {
+      const { link } = await share(body)
+      const response = await fromNewAddress(`${link}/raw`, { headers: { range: range.header } })
+      const received = new Uint8Array(await response.arrayBuffer())
+      assert.equal(response.status, 206, range.header)
+      assert.equal(response.headers.get("content-range"), `bytes ${range.start}-${range.end}/${body.length}`)
+      assert.equal(response.headers.get("content-length"), String(range.end - range.start + 1))
+      assert.deepEqual(received, body.subarray(range.start, range.end + 1))
+    }),
+    { numRuns: 40 },
+  )
+})
+
+test("property: only the delete token deletes a file", async () => {
+  const attempt = fc.oneof(
+    fc.constant({ kind: "right" }),
+    fc.string({ maxLength: 40 }).map((value) => ({ kind: "other", value })),
+    fc.nat().map((index) => ({ kind: "changed", index })),
+    fc.nat().map((index) => ({ kind: "shortened", index })),
+    fc.constantFrom({ kind: "longer" }, { kind: "uppercase" }),
+  )
+  const scheme = fc.constantFrom("Bearer ", "bearer ", "BEARER  ")
+  const tokenFor = (token, chosen) => {
+    const index = (chosen.index ?? 0) % token.length
+    if (chosen.kind === "other") return chosen.value
+    if (chosen.kind === "changed") return `${token.slice(0, index)}${token[index] === "a" ? "b" : "a"}${token.slice(index + 1)}`
+    if (chosen.kind === "shortened") return token.slice(0, index)
+    if (chosen.kind === "longer") return `${token}0`
+    if (chosen.kind === "uppercase") return token.toUpperCase()
+    return token
+  }
+  await fc.assert(
+    fc.asyncProperty(attempt, scheme, async (chosen, prefix) => {
+      const { link, token } = await share("delete me")
+      const given = tokenFor(token, chosen)
+      const response = await fromNewAddress(link, { method: "DELETE", headers: { authorization: `${prefix}${given}` } })
+      await response.arrayBuffer()
+      const after = await fromNewAddress(`${link}/raw`, { method: "HEAD" })
+      if (given === token) {
+        assert.equal(response.status, 204)
+        assert.equal(after.status, 404)
+      } else {
+        assert.equal(response.status, 403, given)
+        assert.equal(after.status, 200)
+      }
+    }),
+    { numRuns: 40 },
+  )
+})
+
+test("property: a once-only file is downloaded at most once, however it is requested", async () => {
+  const looks = fc.array(fc.constantFrom("page", "head", "preview", "unfurl"), { maxLength: 4 })
+  await fc.assert(
+    fc.asyncProperty(fc.uint8Array({ maxLength: 2048 }), looks, fc.integer({ min: 2, max: 6 }), fc.boolean(), async (body, before, downloads, timed) => {
+      const headers = timed ? { "x-expires": "1h", "x-once": "true" } : { "x-expires": "once" }
+      const { link } = await share(body, "once.bin", headers)
+      for (const look of before) {
+        const response = await fromNewAddress(look === "preview" ? `${link}/preview` : look === "head" ? `${link}/raw` : link, {
+          method: look === "head" ? "HEAD" : "GET",
+          headers: look === "page" ? { accept: "text/html" } : look === "unfurl" ? { "user-agent": "Slackbot-LinkExpanding 1.0" } : {},
+        })
+        await response.arrayBuffer()
+      }
+      const results = await Promise.all(Array.from({ length: downloads }, async () => {
+        const response = await fromNewAddress(`${link}/raw`)
+        return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) }
+      }))
+      const successful = results.filter((result) => result.status === 200)
+      assert.equal(successful.length, 1)
+      assert.deepEqual(successful[0].body, body)
+      assert.equal(results.filter((result) => result.status === 404).length, downloads - 1)
+    }),
+    { numRuns: 15 },
+  )
+})
+
+test("property: every kind of file lookup counts toward the address limit", async () => {
+  const { link } = await share("counted")
+  const kinds = fc.array(fc.constantFrom("page", "raw", "head", "preview", "missing", "delete"), { minLength: 101, maxLength: 101 })
+  let run = 0
+  await fc.assert(
+    fc.asyncProperty(kinds, async (sequence) => {
+      run += 1
+      const address = `198.18.${run}.1`
+      const statuses = []
+      for (const kind of sequence) {
+        const target = { page: link, raw: `${link}/raw`, head: `${link}/raw`, preview: `${link}/preview`, missing: `${origin}/missing0`, delete: link }[kind]
+        const method = { head: "HEAD", delete: "DELETE" }[kind] ?? "GET"
+        const response = await fetch(target, { method, headers: { "cf-connecting-ip": address, accept: kind === "page" ? "text/html" : "*/*", authorization: "Bearer wrong" } })
+        await response.arrayBuffer()
+        statuses.push(response.status)
+      }
+      assert.ok(!statuses.slice(0, 100).includes(429))
+      assert.equal(statuses[100], 429)
+    }),
+    { numRuns: 1 },
+  )
+})
+
+test("property: multipart uploads return a delete token that deletes them", async () => {
+  const lifetime = fc.constantFrom({}, { "x-expires": "1h" }, { "x-expires": "once" }, { "x-once": "true" }, { "x-encrypted": "true", "x-encrypted-name": "c2VhbGVk" })
+  await fc.assert(
+    fc.asyncProperty(awkwardName, lifetime, fc.uint8Array({ maxLength: 64 }), async (filename, headers, body) => {
+      const started = await fromNewAddress(`${origin}/api/multipart?filename=${encodeURIComponent(filename)}`, { method: "POST", headers })
+      assert.equal(started.status, 200)
+      const { id, uploadId } = await started.json()
+      const part = await fromNewAddress(`${origin}/api/multipart/${id}/1`, { method: "PUT", body, headers: { "x-upload-id": uploadId } })
+      const uploaded = [await part.json()]
+      const completed = await fromNewAddress(`${origin}/api/multipart/${id}`, {
+        method: "POST",
+        body: JSON.stringify({ parts: uploaded }),
+        headers: { "x-upload-id": uploadId },
+      })
+      assert.equal(completed.status, 201)
+      const link = (await completed.text()).trim()
+      assert.equal(link, `${origin}/${id}`)
+      const token = completed.headers.get("x-delete-token")
+      assert.match(token, /^[0-9a-z]{32}$/)
+      const head = await fromNewAddress(`${link}/raw`, { method: "HEAD" })
+      assert.equal(head.headers.get("content-length"), String(body.length))
+      const removed = await fromNewAddress(link, { method: "DELETE", headers: { authorization: `Bearer ${token}` } })
+      assert.equal(removed.status, 204)
+      assert.equal((await fromNewAddress(`${link}/raw`, { method: "HEAD" })).status, 404)
+    }),
+    { numRuns: 20 },
+  )
+})
+
+test("property: encrypted uploads never show their name to the server and decrypt under it", async () => {
+  await fc.assert(
+    fc.asyncProperty(awkwardName, fc.uint8Array({ maxLength: 4096 }), async (name, body) => {
+      const home = freshHome()
+      const filename = `zq${randomBytes(4).toString("hex")}${name}`
+      writeFileSync(join(home, filename), body)
+      const shared = await keepAsync(["-e", `./${filename}`], { home })
+      assert.equal(shared.status, 0, shared.stderr)
+      const link = shared.stdout.trim()
+      const address = link.split("#")[0]
+      for (const [url, headers] of [[address, { accept: "text/html" }], [address, { "user-agent": "Slackbot-LinkExpanding 1.0" }], [`${address}/raw`, {}]]) {
+        const response = await fromNewAddress(url, { headers })
+        const seen = `${JSON.stringify([...response.headers])}${await response.text()}`
+        for (const form of [filename, encodeURIComponent(filename)]) {
+          assert.ok(!seen.includes(form), `${url} shows ${form}`)
+        }
+      }
+      const downloads = join(home, "downloads")
+      mkdirSync(downloads)
+      const saved = await keepAsync(["get", link, "-o", downloads], { home })
+      assert.equal(saved.status, 0, saved.stderr)
+      assert.deepEqual(readdirSync(downloads), [filename])
+      assert.deepEqual(new Uint8Array(readFileSync(join(downloads, filename))), body)
+    }),
+    { numRuns: 6 },
+  )
+})
+
+test("property: keep rm deletes from the server an upload was shared to", async () => {
+  const form = fc.constantFrom("code", "link", "raw link", "trailing slash")
+  await fc.assert(
+    fc.asyncProperty(form, async (chosen) => {
+      const home = freshHome()
+      const shared = await keepAsync(["-n", "notes.txt", "-"], { home, input: "server bound\n" })
+      assert.equal(shared.status, 0, shared.stderr)
+      const link = shared.stdout.trim()
+      const input = { code: link.split("/").at(-1), link, "raw link": `${link}/raw`, "trailing slash": `${link}/` }[chosen]
+      const strangers = []
+      const stranger = createHttpServer((request, response) => {
+        strangers.push(`${request.method} ${request.url} ${request.headers.authorization ?? ""}`)
+        response.writeHead(204).end()
+      })
+      stranger.listen(0, "127.0.0.1")
+      await once(stranger, "listening")
+      try {
+        const removed = await keepAsync(["rm", input], { home, keepUrl: `http://127.0.0.1:${stranger.address().port}` })
+        assert.equal(removed.status, 0, removed.stderr)
+      } finally {
+        stranger.closeAllConnections()
+        await new Promise((resolveClose) => stranger.close(resolveClose))
+      }
+      assert.deepEqual(strangers, [])
+      assert.equal((await fromNewAddress(`${link}/raw`, { method: "HEAD" })).status, 404)
+    }),
+    { numRuns: 5 },
+  )
+})
+
+test("property: uploads and removals running together keep the upload history whole", async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.integer({ min: 2, max: 6 }), async (count) => {
+      const home = freshHome()
+      const first = await keepAsync(["-n", "first.txt", "-"], { home, input: "first\n" })
+      assert.equal(first.status, 0, first.stderr)
+      const removed = first.stdout.trim()
+      const runs = await Promise.all([
+        keepAsync(["rm", removed], { home }),
+        ...Array.from({ length: count }, (_, index) => keepAsync(["-n", `parallel-${index}.txt`, "-"], { home, input: `${index}\n` })),
+      ])
+      for (const run of runs) assert.equal(run.status, 0, run.stderr)
+      const listed = (await keepAsync(["ls"], { home })).stdout
+      assert.ok(!listed.includes(removed))
+      for (const run of runs.slice(1)) {
+        assert.ok(listed.includes(run.stdout.trim()), `${run.stdout.trim()} missing from\n${listed}`)
+      }
+    }),
+    { numRuns: 8 },
+  )
+})
+
+test("property: downloads never replace files that are already there", async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.constantFrom("notes.txt", "archive.tar.gz", ".env", "README"), fc.integer({ min: 0, max: 3 }), async (filename, taken) => {
+      const home = freshHome()
+      const shared = await keepAsync(["-n", filename, "-"], { home, input: "downloaded\n" })
+      const link = shared.stdout.trim()
+      const collisions = {
+        "notes.txt": ["notes (1).txt", "notes (2).txt"],
+        "archive.tar.gz": ["archive.tar (1).gz", "archive.tar (2).gz"],
+        ".env": [".env (1)", ".env (2)"],
+        README: ["README (1)", "README (2)"],
+      }[filename]
+      const existing = [filename, ...collisions].slice(0, taken)
+      for (const name of existing) writeFileSync(join(home, name), `already ${name}\n`)
+      const saved = await keepAsync(["get", link], { home })
+      assert.equal(saved.status, 0, saved.stderr)
+      const path = saved.stdout.trim()
+      assert.ok(!existing.includes(path), path)
+      assert.equal(readFileSync(join(home, path), "utf8"), "downloaded\n")
+      for (const name of existing) assert.equal(readFileSync(join(home, name), "utf8"), `already ${name}\n`)
+    }),
+    { numRuns: 6 },
+  )
 })
