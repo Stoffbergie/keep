@@ -352,7 +352,7 @@ test("keeps encrypted files compatible with browser decryption and rejects chang
   assert.equal(Buffer.from(name).toString(), "release.env")
 
   sealed[sealed.length - 1] ^= 1
-  const changed = await browserRequest(`${origin}/changed.env`, { method: "PUT", body: sealed })
+  const changed = await browserRequest(`${origin}/changed.env`, { method: "PUT", body: sealed, headers: { "x-encrypted": "true" } })
   const changedLink = `${(await changed.text()).trim()}#${fragment}`
   const destination = join(work, "changed-copy.env")
   const rejected = keep(["get", changedLink, "-o", destination])
@@ -360,7 +360,7 @@ test("keeps encrypted files compatible with browser decryption and rejects chang
   assert.match(rejected.stderr, /could not decrypt/)
   assert.equal(existsSync(destination), false)
 
-  const truncated = await browserRequest(`${origin}/truncated.env`, { method: "PUT", body: sealed.subarray(0, 15 + 2 * (1048576 + 16)) })
+  const truncated = await browserRequest(`${origin}/truncated.env`, { method: "PUT", body: sealed.subarray(0, 15 + 2 * (1048576 + 16)), headers: { "x-encrypted": "true" } })
   const truncatedLink = `${(await truncated.text()).trim()}#${fragment}`
   const cut = keep(["get", truncatedLink, "-o", destination])
   assert.equal(cut.status, 1)
@@ -1312,5 +1312,34 @@ test("property: a chosen name is shared as given or refused before uploading", a
       assert.equal(dispositionName(response.headers.get("content-disposition")), name)
     }),
     { numRuns: 30 },
+  )
+})
+
+test("property: refused downloads leave a once-only file for its real download", async () => {
+  const mistake = fc.constantFrom("missing key", "short key", "wrong key", "existing file", "missing directory")
+  await fc.assert(
+    fc.asyncProperty(fc.boolean(), mistake, async (encrypted, chosen) => {
+      const home = freshHome()
+      writeFileSync(join(home, "taken.txt"), "keep me\n")
+      const args = encrypted ? ["-e", "--once", "-n", "secret.txt", "-"] : ["--once", "-n", "secret.txt", "-"]
+      const shared = await keepAsync(args, { home, input: "only once\n" })
+      assert.equal(shared.status, 0, shared.stderr)
+      const link = shared.stdout.trim()
+      const address = link.split("#")[0]
+      if (chosen === "missing key" && !encrypted) return
+      const attempt = {
+        "missing key": [address, "-o", "-"],
+        "short key": [`${address}#${randomBytes(8).toString("base64url")}`, "-o", "-"],
+        "wrong key": [`${address}#${randomBytes(32).toString("base64url")}`, "-o", "-"],
+        "existing file": [link, "-o", "taken.txt"],
+        "missing directory": [link, "-o", "nowhere/secret.txt"],
+      }[chosen]
+      const result = await keepAsync(["get", ...attempt], { home })
+      assert.equal(result.status, 1, `${chosen}: ${result.stdout}`)
+      assert.equal(readFileSync(join(home, "taken.txt"), "utf8"), "keep me\n")
+      const still = await fromNewAddress(`${address}/raw`, { method: "HEAD" })
+      assert.equal(still.status, 200, `${chosen} used up the download: ${result.stderr}`)
+    }),
+    { numRuns: 10 },
   )
 })
