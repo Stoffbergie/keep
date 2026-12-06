@@ -11,6 +11,7 @@ use tempfile::TempPath;
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufWriter};
 
 const WRITE_BUFFER_SIZE: usize = 256 * 1024;
+const NAME_LIMIT: usize = 255;
 
 enum Target {
     Stdout,
@@ -166,18 +167,20 @@ async fn target(output: Option<&str>, filename: &str) -> Result<Target> {
         }
         None => unused_path(filename),
     };
+    let unusable = || {
+        format!(
+            "can't save {}; choose a writable directory or another path with -o",
+            path.display()
+        )
+    };
+    path.try_exists().with_context(unusable)?;
     let partial = partial_path(&path);
     let file = tokio::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&partial)
         .await
-        .with_context(|| {
-            format!(
-                "can't save {}; choose a writable directory or another path with -o",
-                path.display()
-            )
-        })?;
+        .with_context(unusable)?;
     Ok(Target::File {
         path,
         partial: TempPath::try_from_path(partial)?,
@@ -275,9 +278,14 @@ fn unused_path(filename: &str) -> PathBuf {
     let extension = extension
         .map(|extension| extension.to_string_lossy())
         .unwrap_or_default();
+    let ending = format!("{separator}{extension}");
     let mut counter = 1;
     loop {
-        let candidate = PathBuf::from(format!("{stem} ({counter}){separator}{extension}"));
+        let marker = format!(" ({counter})");
+        let first_character = stem.chars().next().map_or(0, char::len_utf8);
+        let ending = shortened(&ending, NAME_LIMIT - marker.len() - first_character);
+        let stem = shortened(&stem, NAME_LIMIT - marker.len() - ending.len());
+        let candidate = PathBuf::from(format!("{stem}{marker}{ending}"));
         if !candidate.exists() {
             return candidate;
         }
@@ -287,7 +295,16 @@ fn unused_path(filename: &str) -> PathBuf {
 
 fn partial_path(path: &Path) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name = shortened(&name, NAME_LIMIT - ".".len() - ".part".len());
     path.with_file_name(format!(".{name}.part"))
+}
+
+fn shortened(name: &str, room: usize) -> &str {
+    let mut end = name.len().min(room);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
 }
 
 fn percent_decode(value: &str) -> Cow<'_, str> {

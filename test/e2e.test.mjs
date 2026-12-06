@@ -1264,3 +1264,32 @@ test("property: downloads save files under the name they were shared with", asyn
     { numRuns: 12, examples: [["a; filename*=UTF-8''b", new Uint8Array([1])]] },
   )
 })
+
+test("property: files with names up to the file system limit download again and again", async () => {
+  const longName = fc
+    .tuple(fc.integer({ min: 200, max: 255 }), fc.constantFrom("a", "é", "日", "🗂"), fc.constantFrom("", ".txt", ".tar.gz", `.${"b".repeat(150)}`))
+    .map(([bytes, character, extension]) => {
+      let name = ""
+      while (Buffer.byteLength(name + character + extension) <= bytes) name += character
+      if (name === "") name = character
+      return name + extension
+    })
+  await fc.assert(
+    fc.asyncProperty(longName, fc.integer({ min: 1, max: 2 }), async (filename, times) => {
+      const home = freshHome()
+      writeFileSync(join(home, filename), "long name\n")
+      const shared = await keepAsync([`./${filename}`], { home })
+      assert.equal(shared.status, 0, shared.stderr)
+      const downloads = join(home, "downloads")
+      mkdirSync(downloads)
+      for (let time = 0; time < times; time++) {
+        const saved = await keepAsync(["get", shared.stdout.trim()], { home, cwd: downloads })
+        assert.equal(saved.status, 0, saved.stderr)
+        assert.equal(readFileSync(join(downloads, saved.stdout.trim()), "utf8"), "long name\n")
+      }
+      assert.equal(readdirSync(downloads).length, times)
+      assert.ok(readdirSync(downloads).includes(filename))
+    }),
+    { numRuns: 5, examples: [[`a.${"b".repeat(253)}`, 2]] },
+  )
+})
