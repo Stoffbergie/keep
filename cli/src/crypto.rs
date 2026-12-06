@@ -311,3 +311,131 @@ pub fn cipher(key: &str) -> Result<LessSafeKey> {
         .map_err(|_| anyhow!("the key in the link is not valid"))?;
     Ok(LessSafeKey::new(key))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::TryStreamExt;
+    use proptest::prelude::*;
+    use std::future::Future;
+
+    fn run<T>(future: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(future)
+    }
+
+    fn plain_size() -> impl Strategy<Value = usize> {
+        prop_oneof![
+            0..64usize,
+            CHUNK_SIZE - 2..CHUNK_SIZE + 3,
+            2 * CHUNK_SIZE - 2..2 * CHUNK_SIZE + 3,
+        ]
+    }
+
+    fn plain(size: usize, seed: u64) -> Vec<u8> {
+        (0..size as u64)
+            .map(|index| (index.wrapping_mul(seed | 1) >> 3) as u8)
+            .collect()
+    }
+
+    fn pieces(bytes: &[u8], cuts: &[usize]) -> Vec<Bytes> {
+        let mut pieces = Vec::new();
+        let mut offset = 0;
+        for cut in cuts.iter().cycle() {
+            if offset >= bytes.len() {
+                break;
+            }
+            let end = (offset + cut).min(bytes.len());
+            pieces.push(Bytes::copy_from_slice(&bytes[offset..end]));
+            offset = end;
+        }
+        pieces
+    }
+
+    fn cuts() -> impl Strategy<Value = Vec<usize>> {
+        prop::collection::vec(1..3 * CHUNK_SIZE, 1..6)
+    }
+
+    fn seal_all(plain: &[u8], cuts: &[usize], key: &str) -> Vec<u8> {
+        let chunks = stream::iter(pieces(plain, cuts).into_iter().map(Ok));
+        let sealed: Vec<Bytes> = run(encrypt_stream(chunks, key).unwrap().try_collect()).unwrap();
+        sealed.concat()
+    }
+
+    fn open_all(sealed: &[u8], cuts: &[usize], key: &str) -> Result<Vec<u8>> {
+        let chunks = stream::iter(pieces(sealed, cuts).into_iter().map(Ok));
+        let opened: Vec<Bytes> = run(decrypt_stream(chunks, cipher(key)?).try_collect())?;
+        Ok(opened.concat())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(24))]
+
+        #[test]
+        fn streams_decrypt_to_the_original_bytes(size in plain_size(), seed: u64, plain_cuts in cuts(), sealed_cuts in cuts()) {
+            let key = new_key().unwrap();
+            let original = plain(size, seed);
+            let sealed = seal_all(&original, &plain_cuts, &key);
+            prop_assert_eq!(sealed.len() as u64, Sealer::new(&key, size as u64).unwrap().sealed_size());
+            prop_assert_eq!(open_all(&sealed, &sealed_cuts, &key).unwrap(), original);
+        }
+
+        #[test]
+        fn upload_parts_decrypt_like_one_stream(size in plain_size(), seed: u64, sealed_cuts in cuts()) {
+            let key = new_key().unwrap();
+            let original = plain(size, seed);
+            let sealer = Sealer::new(&key, size as u64).unwrap();
+            let mut sealed = Vec::new();
+            for index in 0..sealer.chunk_count() {
+                let (offset, length) = sealer.plain_range(index);
+                let header_length = if index == 0 { HEADER_LEN } else { 0 };
+                let mut chunk = vec![0; header_length];
+                chunk.extend_from_slice(&original[offset as usize..(offset + length) as usize]);
+                prop_assert_eq!(sealed.len() as u64, sealer.sealed_offset(index));
+                sealed.extend_from_slice(&sealer.seal(index, chunk).unwrap());
+            }
+            prop_assert_eq!(sealed.len() as u64, sealer.sealed_size());
+            prop_assert_eq!(open_all(&sealed, &sealed_cuts, &key).unwrap(), original);
+        }
+
+        #[test]
+        fn changed_or_shortened_files_are_refused(size in plain_size(), seed: u64, position: prop::sample::Index, shorten: bool) {
+            let key = new_key().unwrap();
+            let mut sealed = seal_all(&plain(size, seed), &[CHUNK_SIZE], &key);
+            let index = position.index(sealed.len());
+            if shorten {
+                sealed.truncate(index);
+            } else {
+                sealed[index] ^= 1;
+            }
+            prop_assert!(open_all(&sealed, &[CHUNK_SIZE], &key).is_err());
+        }
+
+        #[test]
+        fn names_decrypt_to_the_original_name(characters in prop::collection::vec(any::<char>(), 0..80)) {
+            let key = new_key().unwrap();
+            let name = String::from_iter(characters);
+            let sealed = encrypt_name(&name, &key).unwrap();
+            prop_assert_eq!(decrypt_name(&sealed, &cipher(&key).unwrap()).unwrap(), name);
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn upload_ranges_cover_the_chunks_they_need(plain_size in 0u64..1 << 40, start in any::<prop::sample::Index>(), length in any::<prop::sample::Index>()) {
+            let sealer = Sealer { key: cipher(&new_key().unwrap()).unwrap(), prefix: [0; PREFIX_LEN], plain_size };
+            let total = sealer.sealed_size() as usize;
+            let start = start.index(total) as u64;
+            let end = start + 1 + length.index(total - start as usize) as u64;
+            let chunks = sealer.chunks_between(start, end);
+            prop_assert!(chunks.end <= sealer.chunk_count());
+            prop_assert!(sealer.sealed_offset(chunks.start) <= start);
+            let last = chunks.end - 1;
+            let header_length = if last == 0 { HEADER_LEN as u64 } else { 0 };
+            let last_end = sealer.sealed_offset(last) + header_length + sealer.plain_range(last).1 + TAG_LEN as u64;
+            prop_assert!(end <= last_end);
+        }
+    }
+}
