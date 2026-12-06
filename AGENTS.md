@@ -7,4 +7,4 @@ Contract notes for this repo:
 - Uploads respond with the link as text plus `X-Delete-Token`, so `curl -T` stays useful.
 - Each IP gets 100 file lookups a minute (pages, downloads, previews and deletes); after that it gets 429, so codes can't be guessed. Uploads aren't counted.
 - Pages are monospace, monotone and framework-free, with system fonts only. They load no third-party code: the page policy blocks it, and `Cache-Control: no-transform` stops Cloudflare adding its analytics script to them.
-- Tests are end-to-end in `test/e2e.test.mjs`. Cover user workflows, not internals.
+- Tests are end-to-end in `test/e2e.test.mjs`. Cover user workflows, not internals. Tests named `property: …` generate their inputs with fast-check and run against their own Worker, because the CLI's requests share one address and its 100 lookups a minute.
