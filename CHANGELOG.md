@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.2 · 2026-12-06
+
+Same commands, links and encryption format.
+
+- `keep get` saves files under their real name when the name contains `filename*=UTF-8''`.
+- `keep get` saves files whose names are 251 to 255 bytes long, including a second copy.
+- `keep get` refuses a key for a file that isn't encrypted before downloading it, so a once-only link isn't used up.
+- `--name .` and `--name ..` are refused before uploading.
+- Links with a broken percent escape show Not found instead of a server error.
+
 ## 0.8.1 · 2026-12-06
 
 Same commands, links and encryption format.
