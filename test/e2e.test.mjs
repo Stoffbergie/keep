@@ -1372,3 +1372,21 @@ test("property: addresses in one IPv6 /64 share one lookup limit", async () => {
     { numRuns: 2 },
   )
 })
+
+test("property: keep get without a link or code fails before downloading anything", async () => {
+  const space = fc.array(fc.constantFrom(" ", "\t", "\n"), { maxLength: 3 }).map((pieces) => pieces.join(""))
+  const blank = fc
+    .tuple(space, fc.constantFrom("", "/", "//", "/ /"), space, fc.constantFrom("", "#", "#key=abc"))
+    .map((pieces) => pieces.join(""))
+  await fc.assert(
+    fc.asyncProperty(blank, async (input) => {
+      const home = freshHome()
+      const before = readdirSync(home)
+      const result = await keepAsync(["get", input], { home })
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, /needs a link or code/)
+      assert.deepEqual(readdirSync(home), before)
+    }),
+    { numRuns: 15, examples: [[""], ["/ /#"]] },
+  )
+})
