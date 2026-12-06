@@ -1293,3 +1293,24 @@ test("property: files with names up to the file system limit download again and 
     { numRuns: 5, examples: [[`a.${"b".repeat(253)}`, 2]] },
   )
 })
+
+test("property: a chosen name is shared as given or refused before uploading", async () => {
+  const chosenName = fc.oneof(awkwardName, fc.constantFrom(".", "..", "", "a/b", "../up", "./here"))
+  await fc.assert(
+    fc.asyncProperty(chosenName, async (name) => {
+      const home = freshHome()
+      const shared = await keepAsync([`--name=${name}`, "-"], { home, input: "named\n" })
+      if (["", ".", ".."].includes(name)) {
+        assert.equal(shared.status, 1)
+        assert.match(shared.stderr, /--name needs a filename/)
+        assert.equal((await keepAsync(["ls"], { home })).stdout, "")
+        return
+      }
+      assert.equal(shared.status, 0, shared.stderr)
+      const response = await fromNewAddress(`${shared.stdout.trim()}/raw`)
+      assert.equal(await response.text(), "named\n")
+      assert.equal(dispositionName(response.headers.get("content-disposition")), name)
+    }),
+    { numRuns: 30 },
+  )
+})

@@ -108,7 +108,10 @@ pub async fn upload(
     if files.len() > 1 && files.iter().any(|path| path == Path::new("-")) {
         bail!("use - on its own to share stdin; share files in a separate command");
     }
-    if name.as_ref().is_some_and(|name| name.is_empty()) {
+    if name
+        .as_ref()
+        .is_some_and(|name| name.is_empty() || name == "." || name == "..")
+    {
         bail!("--name needs a filename, like build.log");
     }
     let settings = config::load()?;
