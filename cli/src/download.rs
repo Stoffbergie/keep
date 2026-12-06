@@ -39,6 +39,9 @@ pub async fn get(input: &str, output: Option<&str>) -> Result<()> {
     if encrypted && link.key.is_none() {
         bail!("this file is encrypted; use the complete link, including #key");
     }
+    if !encrypted && link.key.is_some() {
+        bail!("this file is not encrypted; use the link without #key");
+    }
     let key = match link.key {
         Some(key) => {
             let key =
