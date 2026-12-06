@@ -24,6 +24,13 @@ enum Target {
 
 pub async fn get(input: &str, output: Option<&str>) -> Result<()> {
     let link = http::parse_link(input);
+    let (address, _) = input.split_once('#').unwrap_or((input, ""));
+    if address
+        .chars()
+        .all(|character| character == '/' || character.is_whitespace())
+    {
+        bail!("keep get needs a link or code, like https://keep.stoff.dev/abc123de");
+    }
     let client = http::client()?;
     let metadata = http::send_unchecked(|| client.head(link.url.as_ref())).await?;
     if metadata.status() == StatusCode::NOT_FOUND {
