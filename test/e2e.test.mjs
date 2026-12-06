@@ -882,7 +882,7 @@ let propertyAddress = 0
 function fromNewAddress(url, options = {}) {
   propertyAddress += 1
   const headers = new Headers(options.headers)
-  headers.set("cf-connecting-ip", `2001:db8::${propertyAddress.toString(16)}`)
+  headers.set("cf-connecting-ip", `2001:db8:${(propertyAddress >> 16).toString(16)}:${(propertyAddress & 0xffff).toString(16)}::1`)
   return fetch(url, { ...options, headers })
 }
 
@@ -1341,5 +1341,34 @@ test("property: refused downloads leave a once-only file for its real download",
       assert.equal(still.status, 200, `${chosen} used up the download: ${result.stderr}`)
     }),
     { numRuns: 10 },
+  )
+})
+
+test("property: addresses in one IPv6 /64 share one lookup limit", async () => {
+  const { link } = await share("shared limit")
+  const group = fc.integer({ min: 0, max: 0xffff })
+  const network = fc.tuple(group, group, group).map((groups) => ["2001", ...groups.map((value) => value.toString(16))])
+  const host = fc.tuple(group, group, group, group, fc.constantFrom("full", "upper", "compressed"))
+  const write = (prefix, [a, b, c, d, style]) => {
+    const groups = [...prefix, ...[a, b, c, d].map((value) => value.toString(16))]
+    if (style === "upper") return groups.join(":").toUpperCase()
+    if (style === "compressed") return `${prefix.map((value) => value.padStart(4, "0")).join(":")}::${d.toString(16)}`
+    return groups.join(":")
+  }
+  await fc.assert(
+    fc.asyncProperty(network, fc.array(host, { minLength: 101, maxLength: 101 }), async (prefix, hosts) => {
+      const statuses = []
+      for (const chosen of hosts) {
+        const response = await fetch(`${link}/raw`, { headers: { "cf-connecting-ip": write(prefix, chosen) } })
+        await response.arrayBuffer()
+        statuses.push(response.status)
+      }
+      assert.ok(!statuses.slice(0, 100).includes(429))
+      assert.equal(statuses[100], 429)
+      const neighbour = [...prefix.slice(0, 3), ((Number.parseInt(prefix[3], 16) + 1) % 0x10000).toString(16)]
+      const elsewhere = await fetch(`${link}/raw`, { headers: { "cf-connecting-ip": `${neighbour.join(":")}::1` } })
+      assert.equal(await elsewhere.text(), "shared limit")
+    }),
+    { numRuns: 2 },
   )
 })
