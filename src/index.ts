@@ -97,7 +97,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 async function lookup(request: Request, env: Env, find: () => Promise<Response>): Promise<Response> {
   const address = request.headers.get("cf-connecting-ip")
   if (address) {
-    const { success } = await env.LOOKUPS.limit({ key: address })
+    const { success } = await env.LOOKUPS.limit({ key: lookupKey(address) })
     if (!success) {
       return new Response("Too many requests. Try again in a minute.\n", {
         status: 429,
@@ -106,6 +106,23 @@ async function lookup(request: Request, env: Env, find: () => Promise<Response>)
     }
   }
   return find()
+}
+
+function lookupKey(address: string): string {
+  if (!address.includes(":")) {
+    return address
+  }
+  const [head, tail] = address.split("::")
+  const headGroups = head ? head.split(":") : []
+  const tailGroups = tail ? tail.split(":") : []
+  const zeroGroups: string[] = []
+  if (tail !== undefined) {
+    for (let index = headGroups.length + tailGroups.length; index < 8; index++) {
+      zeroGroups.push("0")
+    }
+  }
+  const network = [...headGroups, ...zeroGroups, ...tailGroups].slice(0, 4)
+  return `${network.map((group) => Number.parseInt(group, 16).toString(16)).join(":")}::/64`
 }
 
 function home(request: Request, url: URL): Response {
