@@ -1228,3 +1228,21 @@ test("property: downloads never replace files that are already there", async () 
     { numRuns: 6 },
   )
 })
+
+test("property: any request path is answered without a server error", async () => {
+  const pathPiece = fc.oneof(
+    fc.string({ unit: "binary", maxLength: 4 }),
+    fc.constantFrom("/", "%", "%2", "%E0", "%C3%28", "%ZZ", "%25", "%2F", "..", ".", "raw", "preview", "api", "multipart", "health"),
+  )
+  const path = fc.array(pathPiece, { maxLength: 6 }).map((pieces) => pieces.join(""))
+  const method = fc.constantFrom("GET", "HEAD", "DELETE")
+  const accept = fc.constantFrom("*/*", "text/html")
+  await fc.assert(
+    fc.asyncProperty(path, method, accept, async (rawPath, chosenMethod, chosenAccept) => {
+      const response = await fromNewAddress(`${origin}/${rawPath}`, { method: chosenMethod, headers: { accept: chosenAccept } })
+      await response.arrayBuffer()
+      assert.ok(response.status < 500, `${chosenMethod} /${rawPath} answered ${response.status}`)
+    }),
+    { numRuns: 120 },
+  )
+})

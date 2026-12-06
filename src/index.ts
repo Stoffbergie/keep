@@ -48,8 +48,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   const url = new URL(request.url)
   const path: string[] = []
   for (const segment of url.pathname.split("/")) {
-    if (segment) {
+    if (!segment) {
+      continue
+    }
+    try {
       path.push(decodeURIComponent(segment))
+    } catch {
+      return notFound(request)
     }
   }
   const method = request.method === "HEAD" ? "GET" : request.method
