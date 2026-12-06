@@ -1246,3 +1246,21 @@ test("property: any request path is answered without a server error", async () =
     { numRuns: 120 },
   )
 })
+
+test("property: downloads save files under the name they were shared with", async () => {
+  await fc.assert(
+    fc.asyncProperty(awkwardName, fc.uint8Array({ maxLength: 256 }), async (filename, body) => {
+      const home = freshHome()
+      writeFileSync(join(home, filename), body)
+      const shared = await keepAsync([`./${filename}`], { home })
+      assert.equal(shared.status, 0, shared.stderr)
+      const downloads = join(home, "downloads")
+      mkdirSync(downloads)
+      const saved = await keepAsync(["get", shared.stdout.trim(), "-o", downloads], { home })
+      assert.equal(saved.status, 0, saved.stderr)
+      assert.deepEqual(readdirSync(downloads), [filename])
+      assert.deepEqual(new Uint8Array(readFileSync(join(downloads, filename))), body)
+    }),
+    { numRuns: 12, examples: [["a; filename*=UTF-8''b", new Uint8Array([1])]] },
+  )
+})
