@@ -1178,7 +1178,7 @@ test("property: keep rm deletes from the server an upload was shared to", async 
       assert.deepEqual(strangers, [])
       assert.equal((await fromNewAddress(`${link}/raw`, { method: "HEAD" })).status, 404)
     }),
-    { numRuns: 5 },
+    { numRuns: 5, examples: [["code"]] },
   )
 })
 
