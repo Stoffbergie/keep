@@ -245,7 +245,7 @@ async fn copy(
 
 fn attachment_name(response: &Response) -> Option<String> {
     let header = response.headers().get(CONTENT_DISPOSITION)?.to_str().ok()?;
-    let encoded = header.split("filename*=UTF-8''").nth(1)?;
+    let (_, encoded) = header.rsplit_once("filename*=UTF-8''")?;
     file_name_only(percent_decode(encoded.split(';').next()?.trim()))
 }
 
