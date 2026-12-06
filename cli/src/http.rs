@@ -140,3 +140,31 @@ fn is_retryable(status: StatusCode) -> bool {
         || status == StatusCode::TOO_MANY_REQUESTS
         || status == StatusCode::REQUEST_TIMEOUT
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn links_keep_their_code_and_key_however_they_are_written(
+            id in "[0-9a-z]{8}",
+            key in prop::option::of("[A-Za-z0-9_-]{43}"),
+            origin in prop::sample::select(vec!["https://keep.stoff.dev", "http://127.0.0.1:8787", ""]),
+            suffix in prop::sample::select(vec!["", "/", "/raw", "/raw/"]),
+            marker in prop::sample::select(vec!["#", "#key="]),
+            padding in prop::sample::select(vec!["", " ", "\n", "\t "]),
+        ) {
+            let address = if origin.is_empty() { id.clone() } else { format!("{origin}/{id}") };
+            let fragment = key.as_ref().map(|key| format!("{marker}{key}")).unwrap_or_default();
+            let input = format!("{padding}{address}{suffix}{fragment}{padding}");
+            let link = parse_link(input.trim_end());
+            prop_assert_eq!(link.id, id.as_str());
+            prop_assert_eq!(link.key, key.as_deref());
+            let expected_end = format!("/{id}");
+            prop_assert!(link.url.ends_with(&expected_end));
+            prop_assert_eq!(link_id(&input), id.as_str());
+        }
+    }
+}
