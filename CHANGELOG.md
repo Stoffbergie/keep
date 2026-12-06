@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 · 2026-12-06
+
+Same commands, links and encryption format.
+
+- Watch public videos on their page, with a `?watch` link that opens the player.
+- Pages are compressed and no longer pick up Cloudflare's analytics script.
+- New app icon.
+- Update the CLI's dependencies.
+
 ## 0.8.0 · 2026-10-19
 
 Performance improvements with the same commands, links and encryption format.
