@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.3 · 2026-12-06
+
+Same commands, links and encryption format.
+
+- `keep get` with an empty link, for example an empty variable in a script, is refused instead of downloading the homepage into a stray `..part` file.
+- File lookups are limited per IPv6 /64 network rather than per address.
+
 ## 0.8.2 · 2026-12-06
 
 Same commands, links and encryption format.
