@@ -21,6 +21,10 @@
   <a href="SKILL.md">For agents</a>
 </p>
 
+<p align="center">
+  <img src="docs/demo.svg" alt="A terminal uploads notes.txt with keep, gets back a link, downloads it again with keep get, lists it with keep ls and deletes it with keep rm." />
+</p>
+
 ---
 
 ## Start sharing
