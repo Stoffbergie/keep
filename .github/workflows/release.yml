@@ -19,7 +19,7 @@ env:
 jobs:
   verify:
     name: Verify Release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: jog
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -48,13 +48,13 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: blacksmith-2vcpu-ubuntu-2404
+            os: jog
             name: keep-x86_64-unknown-linux-gnu
           - target: x86_64-unknown-linux-musl
-            os: blacksmith-2vcpu-ubuntu-2404
+            os: jog
             name: keep-x86_64-unknown-linux-musl
           - target: aarch64-unknown-linux-gnu
-            os: blacksmith-2vcpu-ubuntu-2404
+            os: jog
             name: keep-aarch64-unknown-linux-gnu
           - target: x86_64-apple-darwin
             os: macos-latest
@@ -156,7 +156,7 @@ jobs:
 
   release:
     name: Create Release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: jog
     needs: [verify, build]
     outputs:
       version: ${{ needs.verify.outputs.version }}
@@ -200,7 +200,7 @@ jobs:
 
   update-homebrew:
     name: Update Homebrew Formula
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: jog
     needs: [release]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
