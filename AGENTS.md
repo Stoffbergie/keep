@@ -8,3 +8,10 @@ Contract notes for this repo:
 - Each IPv4 address or IPv6 /64 network gets 100 file lookups a minute (pages, downloads, previews and deletes); after that it gets 429, so codes can't be guessed. Uploads aren't counted.
 - Pages are monospace, monotone and framework-free, with system fonts only. They load no third-party code: the page policy blocks it, and `Cache-Control: no-transform` stops Cloudflare adding its analytics script to them.
 - Tests are end-to-end in `test/e2e.test.mjs`. Cover user workflows, not internals. Tests named `property: …` generate their inputs with fast-check and run against their own Worker, because the CLI's requests share one address and its 100 lookups a minute. The CLI's encryption format and link parsing also have proptest properties, run by `cargo test`.
+
+## CI runs on Jog
+
+Jobs whose `runs-on` is `jog`, `jog-4vcpu`, `jog-8vcpu`, `jog-16vcpu`, or `jog-32vcpu` run on Jog (`https://usejog.com`), not on GitHub-hosted machines.
+Keep them on Jog: never switch a failing job back to `ubuntu-latest` to make it pass.
+If a job fails because a tool is missing, add a step that installs it.
+Sizes, prices, and preinstalled tools: https://usejog.com/llms.txt
