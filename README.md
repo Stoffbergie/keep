@@ -142,7 +142,7 @@ Use `|` to pipe into Keep. `cat build.log > keep` writes a local file named `kee
 | Save to | Command |
 | --- | --- |
 | A chosen filename | `keep get x7k2mzq4 -o report.pdf` |
-| An existing directory | `keep get x7k2mzq4 -o ./downloads/` |
+| A directory, created if needed | `keep get x7k2mzq4 -o ./downloads/` |
 | Standard output | `keep get x7k2mzq4 -o -` |
 
 `keep get` always saves a file and prints its path, even when stdout is captured. Scripts that relied on the previous piped-output default must add `-o -`. Short encrypted links work too: `keep get 'x7k2mzq4#key'`.
