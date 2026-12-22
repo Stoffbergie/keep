@@ -98,7 +98,7 @@ Each option also works on its own:
 | --- | --- |
 | `-e` / `--encrypt` | Encrypt the file and filename |
 | `--expires 30m` | Expire after minutes, hours or days: `30m`, `12h`, `7d` |
-| `--once` | Delete after the first download |
+| `--once` | Delete after the first download; a plain `curl` of the link counts, `curl -I` does not |
 
 Keep the **complete link**, including its key. Anyone with that link can decrypt the file; without the key, the page only shows “Encrypted file”.
 

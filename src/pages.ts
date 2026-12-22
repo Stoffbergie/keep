@@ -212,7 +212,7 @@ function usage(origin: string): Section[] {
       title: "More",
       rows: [
         ["keep report.pdf notes.txt", "Upload several files and print one link per file. Validate all inputs before uploading. A single name cannot be used for multiple files.", "Share several files"],
-        ["keep -e --expires 1d --once .env", "Encrypt and delete after one day or the first content download, whichever comes first. Expiry accepts minutes, hours or days, such as 30m, 12h or 7d. The older --expires once spelling still works. Pages, HEAD requests and link previews do not count as downloads.", "One day or one download"],
+        ["keep -e --expires 1d --once .env", "Encrypt and delete after one day or the first content download, whichever comes first. Expiry accepts minutes, hours or days, such as 30m, 12h or 7d. The older --expires once spelling still works. Viewing the link's page in a browser, curl -I and link previews do not count as downloads. A plain curl of the link or a GET of its /raw address does, and uses it up.", "One day or one download"],
         ["make 2>&1 | keep - -n build.log", "Read stdout and stderr from a command using explicit stdin (-), and upload it with the chosen filename. Do not combine stdin with file arguments.", "Share command output"],
         ["tar -czf docs.tar.gz docs && keep docs.tar.gz", "Share a folder as one compressed file. Keep does not take directories.", "Share a folder"],
         ["keep get x7k2mzq4 -o -", "Write file contents to stdout instead of saving a file. The -o option also accepts a file path, an existing directory, or a new directory ending in /. Keys and destinations are checked before retrieving contents.", "Download to stdout"],
@@ -224,8 +224,8 @@ function usage(origin: string): Section[] {
       title: "curl",
       rows: [
         [`curl -i -T report.pdf ${origin}`, "Upload up to 100 MB. The response contains the link and the X-Delete-Token header needed for deletion.", "Upload a file"],
-        [`curl -i -T report.pdf -H 'X-Expires: 1d' -H 'X-Once: true' ${origin}`, "Upload with a deadline and a one-download limit. The first condition reached makes the file unavailable.", "One day or one download"],
-        [`curl -OJ ${origin}/<id>`, "Download a public file and save it under its original filename. Encrypted links return encrypted bytes; use keep, a browser or the format described in /llms.txt to decrypt them.", "Download a file"],
+        [`curl -i -T report.pdf -H 'X-Expires: 1d' -H 'X-Once: true' ${origin}`, "Upload with a deadline and a one-download limit. The first condition reached makes the file unavailable. Check the link with curl -I; a plain curl of it is the one download.", "One day or one download"],
+        [`curl -OJ ${origin}/<id>`, "Download a public file and save it under its original filename. curl replaces accents and other non-ASCII characters in that name with _; the exact name is percent-encoded after filename*=UTF-8'' in the Content-Disposition header. Encrypted links return encrypted bytes; use keep, a browser or the format described in /llms.txt to decrypt them.", "Download a file"],
         ["curl -X DELETE -H 'Authorization: Bearer <token>' <link>", "Delete an upload with the token from its X-Delete-Token response header.", "Delete a file"],
       ],
     },
@@ -243,7 +243,7 @@ export function homeText(origin: string): string {
     }
     lines.push("")
   }
-  lines.push(ENCRYPTED_FORMAT, "Opening a page or link preview does not count as a download.", "")
+  lines.push(ENCRYPTED_FORMAT, "Viewing a link's page in a browser does not count as a download. Neither does a link preview or curl -I. Opening its /raw address does.", "")
   return lines.join("\n")
 }
 
