@@ -62,7 +62,7 @@ keep ls --hide-keys
 keep rm x7k2mzq4 b8p4ntw6
 ```
 
-Listing and deletion use local upload history, which contains full links and delete tokens. Use the uploading environment's history; a share link alone is insufficient to delete a file. Delete only uploads covered by the request, including disposable verification uploads. Do not print unrelated history or tokens. `keep ls --hide-keys` lists uploads without the keys that unlock encrypted files; use it unless you need a complete link.
+Listing and deletion use local upload history, which contains full links and delete tokens. Use the uploading environment's history; a share link alone is insufficient to delete a file. Delete only uploads covered by the request, including disposable verification uploads. Do not print unrelated history or tokens. `keep ls --hide-keys` lists uploads without the keys that unlock encrypted files; use it unless you need a complete link. If keep rejects the option, it is an older version: upgrade it the way it was installed.
 
 ## Verify and recover
 
