@@ -809,7 +809,10 @@ fn file_name(path: &Path) -> Result<&OsStr> {
     let metadata =
         std::fs::metadata(path).with_context(|| format!("can't read {}", path.display()))?;
     if metadata.is_dir() {
-        bail!("{} is a directory, archive it first", path.display());
+        bail!(
+            "{} is a directory; pack it into one file first, like tar -czf folder.tar.gz folder, then share that file with the same options",
+            path.display()
+        );
     }
     if !metadata.is_file() {
         bail!(

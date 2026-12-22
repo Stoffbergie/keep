@@ -69,6 +69,7 @@ brew update && brew upgrade stoffbergie/tap/keep
 | Several files, one link each | `keep report.pdf notes.txt` |
 | Copied text, an image or files | `keep` |
 | Command output | `make 2>&1 \| keep - -n build.log` |
+| A folder, as one file | `tar -czf docs.tar.gz docs && keep docs.tar.gz` |
 | A file with a different download name | `keep report.pdf -n annual-report.pdf` |
 
 Links go to stdout; progress and file details go to stderr. Large uploads show estimated transfer time remaining, followed by “Waiting for server” and “Saving file”. The link appears as soon as the file is ready. Small uploads skip the progress display if they finish within a second.
