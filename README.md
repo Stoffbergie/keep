@@ -119,7 +119,7 @@ keep ls
 keep rm x7k2mzq4 b8p4ntw6
 ```
 
-History and delete tokens stay on the machine that uploaded the files. `keep ls` also shows encryption, expiry and one-download limits.
+History and delete tokens stay on the machine that uploaded the files. `keep ls` also shows encryption, expiry and one-download limits. Its links include the keys of encrypted files; add `--hide-keys` on a shared screen or in a log.
 
 ## A little more control
 

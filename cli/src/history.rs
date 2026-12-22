@@ -63,7 +63,7 @@ pub fn add(entry: &Entry) -> Result<()> {
     Ok(())
 }
 
-pub fn list() -> Result<()> {
+pub fn list(hide_keys: bool) -> Result<()> {
     let path = history_path()?;
     let entries = load::<IgnoredString, String>(&path)?;
     let width = entries
@@ -81,19 +81,23 @@ pub fn list() -> Result<()> {
         let status = lifetime_status(&entry);
         let status = status.trim_end();
         let encrypted = http::link_key(&entry.link).is_some();
+        let link = match entry.link.split_once('#') {
+            Some((address, _key)) if hide_keys => address,
+            _ => &entry.link,
+        };
         let prefix = match (encrypted, status.is_empty()) {
             (true, true) => "encrypted ·",
             (true, false) => "encrypted · ",
             (false, _) => "",
         };
         if status.is_empty() && !encrypted {
-            let line = format!("{:>9}  {:<width$}  {}", size, entry.filename, entry.link);
+            let line = format!("{:>9}  {:<width$}  {}", size, entry.filename, link);
             writeln!(output, "{}", line.trim_end())?;
         } else {
             writeln!(
                 output,
                 "{:>9}  {:<width$}  {}  {prefix}{status}",
-                size, entry.filename, entry.link
+                size, entry.filename, link
             )?;
         }
     }
