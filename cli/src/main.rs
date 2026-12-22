@@ -104,7 +104,7 @@ fn run(cli: Cli) -> Result<()> {
         Some(Command::Config(options)) => config::edit(options),
         None => run_async(async {
             let lifetime = upload::Lifetime::new(cli.expires, cli.once)?;
-            let _cursor = feedback::HiddenCursor::new();
+            let _cursor = feedback::CursorGuard;
             let upload = upload::upload(&cli.files, cli.name, cli.encrypt, &lifetime, cli.no_copy);
             let signal = pin!(tokio::signal::ctrl_c());
             let upload = pin!(upload);

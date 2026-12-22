@@ -347,6 +347,7 @@ fn finish(
     size: u64,
     lifetime: &Lifetime,
 ) -> String {
+    feedback::show_cursor();
     let expires_at = uploaded.expires_at;
     let encrypted = key.is_some();
     let link = match key {
@@ -415,6 +416,9 @@ fn piped_progress() -> Result<ProgressBar> {
 
 fn show_upload_progress(progress: &ProgressBar) {
     progress.set_draw_target(ProgressDrawTarget::stderr());
+    if !progress.is_hidden() {
+        feedback::hide_cursor();
+    }
     progress.tick();
     progress.enable_steady_tick(Duration::from_millis(80));
 }
