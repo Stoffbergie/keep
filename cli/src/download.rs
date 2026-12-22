@@ -163,7 +163,12 @@ async fn target(output: Option<&str>, filename: &str) -> Result<Target> {
     let path = match output {
         Some("-") => return Ok(Target::Stdout),
         Some(path) => {
+            let names_directory = path.ends_with(std::path::is_separator);
             let mut path = PathBuf::from(path);
+            if names_directory {
+                std::fs::create_dir_all(&path)
+                    .with_context(|| format!("can't create {}", path.display()))?;
+            }
             if path.is_dir() {
                 path.push(filename);
             }

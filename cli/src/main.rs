@@ -71,7 +71,7 @@ enum Command {
         #[arg(
             short,
             long,
-            help = "File or existing directory to save in; - writes contents to stdout"
+            help = "File or directory to save in; end a new directory with /; - writes contents to stdout"
         )]
         output: Option<String>,
     },
