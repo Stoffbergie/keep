@@ -10,6 +10,10 @@ routes = [
 [observability]
 enabled = true
 
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+
 [assets]
 directory = "public"
 
