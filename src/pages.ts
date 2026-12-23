@@ -176,7 +176,13 @@ type Metadata = { description: string; url?: string; image?: string; imageAlt?: 
 
 function usage(origin: string): Section[] {
   return [
-    { title: "Install", rows: [["brew install stoffbergie/tap/keep", "Install the keep CLI with Homebrew on macOS or Linux.", ""]] },
+    {
+      title: "Install",
+      rows: [
+        ["brew install stoffbergie/tap/keep", "Install the keep CLI with Homebrew on macOS or Linux.", "With Homebrew"],
+        [`curl -fsSL ${origin}/install.sh | sh`, "Install the keep CLI without Homebrew on macOS or Linux, into ~/.local/bin. To choose the folder, set it on sh: curl ... | KEEP_INSTALL_DIR=./bin sh", "Without Homebrew"],
+      ],
+    },
     {
       title: "Use",
       rows: [

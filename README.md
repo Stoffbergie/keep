@@ -35,6 +35,12 @@ Install with Homebrew:
 brew install stoffbergie/tap/keep
 ```
 
+Or without Homebrew, on macOS or Linux, into `~/.local/bin`:
+
+```sh
+curl -fsSL https://keep.stoff.dev/install.sh | sh
+```
+
 Then share a file:
 
 ```console
