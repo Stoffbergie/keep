@@ -1,3 +1,4 @@
+import skill from "../SKILL.md"
 import { filePage, homePage, homeText, notFoundPage } from "./pages"
 import { contentType, imageType, isText } from "./previews"
 
@@ -65,6 +66,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   if (method === "GET" && path.length === 0) {
     return home(request, url)
   }
+  if (method === "GET" && path.length === 1 && path[0] === "llms.txt") {
+    return text(homeText(url.origin))
+  }
+  if (method === "GET" && path.length === 1 && path[0] === "SKILL.md") {
+    return new Response(skill, { headers: { "content-type": "text/markdown; charset=utf-8" } })
+  }
   if (method === "GET" && path.length === 1 && path[0] === "health") {
     return Response.json({ ok: true })
   }
@@ -126,7 +133,8 @@ function lookupKey(address: string): string {
 }
 
 function home(request: Request, url: URL): Response {
-  const asPage = wantsHtml(request)
+  const prefersPlainText = (request.headers.get("accept") ?? "").includes("text/markdown")
+  const asPage = wantsHtml(request) && !prefersPlainText
   if (request.method === "HEAD") {
     return asPage ? html(request, "") : text("")
   }
@@ -482,7 +490,8 @@ function notFound(request: Request): Response {
   if (wantsHtml(request)) {
     return html(request, request.method === "HEAD" ? "" : notFoundPage(), 404)
   }
-  return text("Not found\n", 404)
+  const guide = new URL("/llms.txt", request.url)
+  return text(`Not found. A shared file may have expired, been deleted, or already been downloaded once; ask whoever shared it. How to use keep: ${guide}\n`, 404)
 }
 
 function text(body: string, status = 200): Response {

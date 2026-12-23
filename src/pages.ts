@@ -354,6 +354,7 @@ ${metadata.imageType ? "" : '<meta property="og:image:width" content="1200"><met
 ${social}
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="Plain-text guide">
 <style>${STYLE}</style>
 </head>
 <body>
