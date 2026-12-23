@@ -17,9 +17,9 @@ mod upload;
 #[command(
     name = "keep",
     version,
-    about = "Share files from your terminal with a link.",
+    about = "Share files from your terminal with a link. To upload, put the files right after keep; there is no upload command.",
     args_conflicts_with_subcommands = true,
-    after_help = "Examples:\n  keep report.pdf notes.txt        Share files, one link each\n  keep                             Share copied text, an image or files\n  keep -e --expires 1d --once .env Encrypt; delete after a day or one download\n  make 2>&1 | keep - -n build.log  Share command output\n  keep get x7k2mzq4                Save with its original filename\n  keep get x7k2mzq4 -o -           Write file contents to stdout\n  keep rm x7k2mzq4 b8p4ntw6        Delete uploads from this machine\n  keep --no-copy report.pdf        Upload without changing the clipboard\n  keep config --copy false         Disable copying links by default\n\nUse | to pipe into keep; > writes to a file.\n--expires once still works; --once also combines with a deadline.\nOpening a page or link preview does not count as a download.\nSet KEEP_URL to use another server."
+    after_help = "Agents and scripts: pass --no-copy on every upload to leave the user's clipboard alone.\n\nExamples:\n  keep report.pdf notes.txt        Share files, one link each\n  keep                             Share copied text, an image or files\n  keep -e --expires 1d --once .env Encrypt; delete after a day or one download\n  make 2>&1 | keep - -n build.log  Share command output\n  tar -czf docs.tar.gz docs && keep docs.tar.gz  Share a folder as one file\n  keep get x7k2mzq4                Save with its original filename\n  keep get x7k2mzq4 -o -           Write file contents to stdout\n  keep rm x7k2mzq4 b8p4ntw6        Delete uploads from this machine\n  keep --no-copy report.pdf        Upload without changing the clipboard\n  keep config --copy false         Disable copying links by default\n\nUse | to pipe into keep; > writes to a file.\n--expires once still works; --once also combines with a deadline.\nOpening a page or link preview does not count as a download.\nSet KEEP_URL to use another server."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -55,7 +55,10 @@ struct Cli {
     )]
     once: bool,
 
-    #[arg(long, help = "Leave the clipboard unchanged after uploading")]
+    #[arg(
+        long,
+        help = "Leave the clipboard unchanged after uploading; agents should always pass this"
+    )]
     no_copy: bool,
 }
 
