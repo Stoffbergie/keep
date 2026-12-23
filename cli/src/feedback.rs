@@ -1,27 +1,26 @@
 use std::io::IsTerminal;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-pub struct HiddenCursor(Option<console::Term>);
+static CURSOR_HIDDEN: AtomicBool = AtomicBool::new(false);
 
-impl HiddenCursor {
-    pub fn new() -> Self {
-        #[cfg(unix)]
-        if !std::io::stderr().is_terminal() {
-            return Self(None);
-        }
-        let terminal = console::Term::stderr();
-        if terminal.is_term() && terminal.hide_cursor().is_ok() {
-            Self(Some(terminal))
-        } else {
-            Self(None)
-        }
+pub struct CursorGuard;
+
+impl Drop for CursorGuard {
+    fn drop(&mut self) {
+        show_cursor();
     }
 }
 
-impl Drop for HiddenCursor {
-    fn drop(&mut self) {
-        if let Some(terminal) = &self.0 {
-            let _ = terminal.show_cursor();
-        }
+pub fn show_cursor() {
+    if CURSOR_HIDDEN.swap(false, Ordering::Relaxed) {
+        let _ = console::Term::stderr().show_cursor();
+    }
+}
+
+pub fn hide_cursor() {
+    let terminal = console::Term::stderr();
+    if terminal.is_term() && terminal.hide_cursor().is_ok() {
+        CURSOR_HIDDEN.store(true, Ordering::Relaxed);
     }
 }
 
