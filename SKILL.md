@@ -25,7 +25,7 @@ keep --no-copy --encrypt --expires 1d --once ./private.env
 make 2>&1 | keep --no-copy - -n build.log
 ```
 
-`-` explicitly reads stdin and cannot be mixed with file arguments. Several files produce one link each; all inputs are checked before uploading. `--name` (`-n`) applies to one input and changes the stored download filename; it does not create a custom URL. Archive a directory before uploading it. A pipe uploads its actual bytes, including empty input; it cannot infer the original filename.
+`-` explicitly reads stdin and cannot be mixed with file arguments. Several files produce one link each; all inputs are checked before uploading. `--name` (`-n`) applies to one input and changes the stored download filename; it does not create a custom URL. Share a directory as one file with `tar -czf docs.tar.gz docs && keep --no-copy docs.tar.gz`. A pipe uploads its actual bytes, including empty input; it cannot infer the original filename.
 
 Capture the returned link when another command needs it:
 
@@ -49,9 +49,9 @@ keep get x7k2mzq4 --output ./report.pdf
 keep get 'x7k2mzq4#key' --output ./private.env
 ```
 
-The last example uses a placeholder: retain the real fragment from the supplied encrypted link. A code alone cannot decrypt an encrypted file. Quote complete links and never drop or expose their keys in logs.
+The last example uses a placeholder: retain the real fragment from the supplied encrypted link. A code alone cannot decrypt an encrypted file. Without the CLI, `https://keep.stoff.dev/llms.txt` describes the encrypted format for both directions. Quote complete links and never drop or expose their keys in logs.
 
-An existing output directory preserves the stored filename. An explicit output stops if the destination file already exists; choose a fresh path or resolve the collision with the user. Downloads without an output option choose a free filename. The key and output destination are checked before retrieving the contents. Use `--output -` only when the next command intentionally consumes the bytes.
+An output directory preserves the stored filename; end a new one with `/` and it is created. An explicit output stops if the destination file already exists; choose a fresh path or resolve the collision with the user. Downloads without an output option choose a free filename. The key and output destination are checked before retrieving the contents. Use `--output -` only when the next command intentionally consumes the bytes.
 
 For a cross-machine transfer, upload on the source, download on the destination and compare SHA-256 hashes on both machines. Use the available checksum tool, such as `shasum -a 256` or `sha256sum`. A returned link or successful HTTP response alone does not prove the transferred bytes match. Downloaded files appear at their final path only after completion.
 

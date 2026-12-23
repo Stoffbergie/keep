@@ -12,6 +12,20 @@ const HTML_ENTITIES: Record<string, string> = {
 }
 const AUTOMATION_GUIDANCE = "Agents and automation: pass --no-copy on every upload to preserve the user's clipboard, including in terminals and pseudo-terminals, unless the user explicitly asks to copy the links. Use an explicit file or stdin; read the clipboard only when the user asks to share it. Capture the printed links and check the exit status. Do not change keep config preferences for an automated task."
 
+const ENCRYPTED_FORMAT = `ENCRYPTED FILES WITHOUT THE KEEP CLI
+  The key is 32 random bytes. It goes after # in the link as unpadded base64url and must never be sent to the server.
+  To seal bytes: AES-256-GCM with a random 12-byte nonce, stored as nonce + ciphertext + 16-byte tag.
+
+  Upload: seal the file, then seal its UTF-8 filename with the same key and a new nonce.
+    PUT the sealed file to /encrypted with the headers X-Encrypted: true and X-Encrypted-Name: <sealed filename as unpadded base64url>.
+    X-Expires and X-Once work as usual. Share the returned link + # + the key. This form suits files that fit in memory; the sealed bytes count towards the 100 MB a single upload can carry.
+  Download: GET /<id>/raw without the part after #. The X-Encrypted-Name header holds the sealed filename; older files may not have it.
+    HEAD returns the same headers. On a single-use link the GET is the one download, so have the key and destination ready first.
+    If the body starts with the 8 bytes "keep-v2\\n", a 7-byte nonce prefix follows, then chunks of 1048576 bytes of ciphertext + 16-byte tag; the last chunk may be shorter.
+    The nonce of each chunk is prefix + chunk index from 0 as 4 big-endian bytes + 1 for the last chunk or 0 for the others.
+    Any other body is one sealed file.
+`
+
 const STYLE = `
 :root{--bg:#fafafa;--fg:#171717;--muted:#737373;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#ededed;--muted:#8f8f8f}}
@@ -200,7 +214,8 @@ function usage(origin: string): Section[] {
         ["keep report.pdf notes.txt", "Upload several files and print one link per file. Validate all inputs before uploading. A single name cannot be used for multiple files.", "Share several files"],
         ["keep -e --expires 1d --once .env", "Encrypt and delete after one day or the first content download, whichever comes first. Expiry accepts minutes, hours or days, such as 30m, 12h or 7d. The older --expires once spelling still works. Pages, HEAD requests and link previews do not count as downloads.", "One day or one download"],
         ["make 2>&1 | keep - -n build.log", "Read stdout and stderr from a command using explicit stdin (-), and upload it with the chosen filename. Do not combine stdin with file arguments.", "Share command output"],
-        ["keep get x7k2mzq4 -o -", "Write file contents to stdout instead of saving a file. The -o option also accepts a file path or an existing directory. Keys and destinations are checked before retrieving contents.", "Download to stdout"],
+        ["tar -czf docs.tar.gz docs && keep docs.tar.gz", "Share a folder as one compressed file. Keep does not take directories.", "Share a folder"],
+        ["keep get x7k2mzq4 -o -", "Write file contents to stdout instead of saving a file. The -o option also accepts a file path, an existing directory, or a new directory ending in /. Keys and destinations are checked before retrieving contents.", "Download to stdout"],
         ["keep --no-copy photo.jpg", "Upload without copying the links, even in a terminal. Leaves your clipboard and saved preferences unchanged.", "Leave clipboard alone"],
         ["keep config --copy false", "Disable automatic link copying for terminal uploads. Running keep config without options shows all preferences.", "Turn off link copying"],
       ],
@@ -210,7 +225,7 @@ function usage(origin: string): Section[] {
       rows: [
         [`curl -i -T report.pdf ${origin}`, "Upload up to 100 MB. The response contains the link and the X-Delete-Token header needed for deletion.", "Upload a file"],
         [`curl -i -T report.pdf -H 'X-Expires: 1d' -H 'X-Once: true' ${origin}`, "Upload with a deadline and a one-download limit. The first condition reached makes the file unavailable.", "One day or one download"],
-        [`curl -OJ ${origin}/<id>`, "Download a public file and save it under its original filename. Use keep or a browser to decrypt encrypted links.", "Download a file"],
+        [`curl -OJ ${origin}/<id>`, "Download a public file and save it under its original filename. Encrypted links return encrypted bytes; use keep, a browser or the format described in /llms.txt to decrypt them.", "Download a file"],
         ["curl -X DELETE -H 'Authorization: Bearer <token>' <link>", "Delete an upload with the token from its X-Delete-Token response header.", "Delete a file"],
       ],
     },
@@ -228,7 +243,7 @@ export function homeText(origin: string): string {
     }
     lines.push("")
   }
-  lines.push("Opening a page or link preview does not count as a download.", "")
+  lines.push(ENCRYPTED_FORMAT, "Opening a page or link preview does not count as a download.", "")
   return lines.join("\n")
 }
 
