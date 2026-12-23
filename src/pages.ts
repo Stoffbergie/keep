@@ -207,7 +207,7 @@ function usage(origin: string): Section[] {
         ["keep", "Upload copied text, an image or files from the clipboard. With piped input, upload stdin instead. Terminal uploads copy the resulting links by default.", "Share your clipboard"],
         ["keep -e secret.txt", "Encrypt the file and its name on this machine. The key stays in the link fragment and never reaches the server. Share the complete link so the recipient can decrypt it.", "Encrypt a file"],
         ["keep get x7k2mzq4", "Download by code or full link. Save a file and print its path, choosing an unused name if needed. Encrypted files require the complete link including its key.", "Download a file"],
-        ["keep ls", "List this machine's upload history, including filenames, links, encryption and expiry. This is local history, not a list of every file on the server.", "Your uploads"],
+        ["keep ls", "List this machine's upload history, including filenames, links, encryption and expiry. This is local history, not a list of every file on the server. The links include the keys of encrypted files; add --hide-keys to leave them out of a recording, log or shared screen.", "Your uploads"],
         ["keep rm x7k2mzq4", "Delete one or more links or codes using the delete tokens saved on the machine that uploaded them. Check the whole selection before deleting anything.", "Delete a file"],
       ],
     },

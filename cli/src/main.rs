@@ -78,8 +78,16 @@ enum Command {
         )]
         output: Option<String>,
     },
-    #[command(about = "List uploads made from this machine")]
-    Ls,
+    #[command(
+        about = "List uploads made from this machine; links include their keys unless you pass --hide-keys"
+    )]
+    Ls {
+        #[arg(
+            long,
+            help = "Leave out the keys that unlock encrypted files, for shared screens and logs"
+        )]
+        hide_keys: bool,
+    },
     #[command(about = "Delete uploads made from this machine")]
     Rm {
         #[arg(required = true, help = "Full links or codes")]
@@ -99,7 +107,7 @@ fn main() {
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Some(Command::Get { link, output }) => run_async(download::get(&link, output.as_deref())),
-        Some(Command::Ls) => history::list(),
+        Some(Command::Ls { hide_keys }) => history::list(hide_keys),
         Some(Command::Rm { links }) => run_async(history::remove(&links)),
         Some(Command::Config(options)) => config::edit(options),
         None => run_async(async {
