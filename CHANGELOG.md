@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 · 2026-12-23
+
+Same links and encryption format.
+
+- `keep ls --hide-keys` lists uploads without the keys that unlock encrypted files, for shared screens and logs.
+- Install on Linux and macOS without Homebrew: `curl -fsSL https://keep.stoff.dev/install.sh | sh`.
+- `keep get -o folder/` creates the folder when it doesn't exist.
+- Help says that files go right after `keep`, how to share a folder as one file, and to pass `--no-copy` in scripts.
+- Terminal cursor codes are only sent when progress is drawn, so captured output holds just the links.
+- The guide is served as plain text at `/llms.txt` and `/SKILL.md`, and documents the encrypted file format.
+- Browsers no longer keep a copy of downloads that expire or allow one download.
+- Encrypted pages say when the file is gone instead of blaming the key.
+
 ## 0.8.3 · 2026-12-06
 
 Same commands, links and encryption format.
