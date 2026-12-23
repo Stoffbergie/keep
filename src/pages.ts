@@ -150,7 +150,10 @@ if (key) {
     status.textContent = "Decrypting…"
     try {
       const response = await fetch(button.dataset.raw)
-      if (!response.ok) throw new Error(response.statusText)
+      if (!response.ok) {
+        status.textContent = response.status === 404 ? "This file is no longer available." : "Could not download. Try again."
+        return
+      }
       const parts = await decryptFile(response)
       const url = URL.createObjectURL(new Blob(parts))
       const link = document.createElement("a")

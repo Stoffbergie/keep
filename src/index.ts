@@ -234,11 +234,12 @@ async function download(
     }
     return html(request, filePage(file, url.origin, excerpt))
   }
+  const temporary = file.once || file.expires
   const headers = new Headers({
     "content-type": file.contentType,
     "content-length": String(file.size),
     "content-disposition": attachment(file.filename),
-    "cache-control": "private, max-age=31536000, immutable",
+    "cache-control": temporary ? "no-store" : "private, max-age=31536000, immutable",
     "x-content-type-options": "nosniff",
     "x-robots-tag": "noindex",
     "accept-ranges": "bytes",
@@ -297,7 +298,7 @@ async function preview(request: Request, env: Env, id: string): Promise<Response
       "content-type": type,
       "content-length": String(file.size),
       "content-disposition": attachment(file.filename).replace(/^attachment/, "inline"),
-      "cache-control": "private, max-age=300",
+      "cache-control": file.expires ? "no-store" : "private, max-age=300",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
     },
