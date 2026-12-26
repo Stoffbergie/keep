@@ -31,17 +31,20 @@ const STYLE = `
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#ededed;--muted:#8f8f8f}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:var(--bg);color:var(--fg);font:14px/1.7 ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;-webkit-text-size-adjust:100%}
-body{max-width:46rem;margin:0 auto;padding:14vh 1.5rem 6rem}
+body{max-width:52rem;margin:0 auto;padding:14vh 1.5rem 6rem}
 a{color:inherit;text-decoration-color:var(--muted);text-underline-offset:3px}
-header{margin-bottom:3.5rem}
-header a{font-weight:600;text-decoration:none}
+header{margin-bottom:3.5rem;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.5rem 1.5rem}
+header .brand{display:flex;align-items:baseline;gap:.5rem;color:var(--muted);white-space:nowrap}
+header .brand a{text-decoration:none}
+header .brand .current{color:var(--fg);font-weight:600}
+header nav{color:var(--muted);white-space:nowrap}
 h1{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
 h2{margin:3rem 0 .75rem;color:var(--muted);font-size:.75rem;font-weight:400;letter-spacing:.08em;text-transform:uppercase}
 p{color:var(--muted)}
 dd{margin-bottom:1rem;color:var(--muted)}
 dt,code{font:inherit;overflow-wrap:anywhere;user-select:all}
 footer{margin-top:4rem}
-.commands{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem 2rem}
+.commands{display:grid;grid-template-columns:minmax(0,1fr) 14.5rem;gap:.8rem 2rem}
 .commands dd{margin:0}
 details{margin-top:2.5rem}
 summary{color:var(--muted);cursor:pointer}
@@ -264,7 +267,7 @@ export function homePage(origin: string): string {
 <p hidden id="automation">${escapeHtml(AUTOMATION_GUIDANCE)}</p>
 ${sections.slice(0, 2).join("")}
 <details><summary>More options</summary>${sections.slice(2).join("")}</details>
-<footer><p><a href="${SOURCE_URL}">Source</a></p></footer>
+<footer><p><a href="${SOURCE_URL}">Source</a> · <a href="/llms.txt">Agent guide</a></p></footer>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "keep", url: `${origin}/`, description: TAGLINE })}</script>`,
     {
       description: TAGLINE,
@@ -382,7 +385,7 @@ ${social}
 <style>${STYLE}</style>
 </head>
 <body>
-<header><a href="/">keep</a></header>
+<header><div class="brand"><a href="https://stoff.dev">stoff.dev</a><span>/</span><a class="current" href="/">keep</a></div><nav aria-label="Other tools"><a href="https://site.stoff.dev">site</a> · <a href="https://beam.stoff.dev">beam</a> · <a href="https://hook.stoff.dev">hook</a> · <a href="https://reach.stoff.dev">reach</a></nav></header>
 <main>
 ${body}
 </main>
