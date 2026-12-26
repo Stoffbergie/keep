@@ -37,7 +37,7 @@ header{margin-bottom:3.5rem;display:flex;flex-wrap:wrap;align-items:baseline;jus
 header .brand{display:flex;align-items:baseline;gap:.5rem;color:var(--muted);white-space:nowrap}
 header .brand a{text-decoration:none}
 header .brand .current{color:var(--fg);font-weight:600}
-header nav{color:var(--muted);white-space:nowrap}
+header nav{color:var(--muted)}
 h1{font-size:1rem;font-weight:600;overflow-wrap:anywhere}
 h2{margin:3rem 0 .75rem;color:var(--muted);font-size:.75rem;font-weight:400;letter-spacing:.08em;text-transform:uppercase}
 p{color:var(--muted)}
